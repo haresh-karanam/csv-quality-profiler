@@ -1,0 +1,81 @@
+# csv-quality-profiler
+
+Profile any CSV and get a data-quality report before the data breaks your analysis. One command, offline, no API keys.
+
+The tool reads a CSV, infers what each column really holds (number, date, boolean, categorical or free text), and reports the problems that quietly ruin downstream work:
+
+- missing values hiding behind tokens like `n/a`, `-`, `?`
+- mixed types in one column (a numeric `age` column containing `twenty-six`)
+- fully duplicated rows and fully empty rows
+- constant columns that carry no information
+- high-cardinality, identifier-like text columns
+- numeric outliers beyond 1.5x the interquartile range
+- duplicate column names in the header that pandas silently renames
+
+It writes a Markdown report and the raw profile as JSON, and `--fail-on-issues` makes it exit 1 when anything is found, so it can gate a data pipeline in CI.
+
+## Setup (Mac)
+
+```bash
+git clone https://github.com/haresh-karanam/csv-quality-profiler.git
+cd csv-quality-profiler
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+## Use it
+
+```bash
+python profiler.py sample_data/customers.csv                      # print the report
+python profiler.py sample_data/customers.csv --out report.md --json report.json
+python profiler.py data.csv --fail-on-issues                      # exit 1 if any issue found
+```
+
+Tests:
+
+```bash
+pip install pytest
+python -m pytest tests/ -q     # 11 passed, offline, no data download needed
+```
+
+## Example output
+
+Running it on the bundled `sample_data/customers.csv` (21 rows, with deliberate problems) prints:
+
+```
+21 rows x 7 columns, 5 issue(s) found.
+
+| column | kind | missing | unique | notes |
+|---|---|---|---|---|
+| customer_id | text | 0 (0.0%) | 20 | high cardinality: 20 distinct values in 21 rows (identifier-like) |
+| name | text | 0 (0.0%) | 20 | high cardinality: 20 distinct values in 21 rows (identifier-like) |
+| signup_date | date | 1 (4.8%) | 19 |  |
+| age | number | 1 (4.8%) | 18 | mixed types: 2 non-numeric value(s) in a numeric column |
+| plan | categorical | 0 (0.0%) | 2 |  |
+| newsletter | boolean | 0 (0.0%) | 2 |  |
+| last_login_days | number | 0 (0.0%) | 18 | 2 outlier(s) beyond 1.5x the interquartile range |
+```
+
+plus an issue list: one fully duplicated row, the two identifier-like columns, the mixed-type `age` column and the `last_login_days` outliers.
+
+## How it decides a column's kind
+
+A column is classed by what at least 90% of its non-empty cells parse as; below that, a bare majority still wins over the other parser, so a mostly-numeric column with a few bad cells is reported as numeric with the bad cells counted, not silently reclassed. Date parsing tries day-first and month-first orders and keeps whichever parses more cells.
+
+Honest limits: genuinely ambiguous dates (`03/04/2026`) cannot be resolved from the file alone. Duplicate detection is on whole rows after whitespace trimming, so the same customer twice with different casing is not caught. The outlier rule is a simple IQR screen, not a verdict that a value is wrong.
+
+## Files
+
+| file | what it does |
+|---|---|
+| `profiler.py` | the whole tool: loader, type inference, profiler, Markdown/JSON renderers, CLI |
+| `tests/test_profiler.py` | 11 offline tests on small synthetic CSVs: missing tokens, duplicate headers, every column kind, row issues, report files, the `--fail-on-issues` exit code |
+| `sample_data/customers.csv` | 21-row sample with deliberate issues for a first run |
+| `requirements.txt` | pandas only |
+
+## Assistance and attribution
+
+This project was created with the help of an AI assistant (Instinct), which wrote the code, tests, sample data and this README from the brief "make new projects", and ran and verified the results quoted here on 14 December 2026 (Linux, Python 3.10, pandas 2.x). Say that plainly if asked. Before presenting it, run it on your own CSV, read `profiler.py` until you can explain each step, and change something to see what breaks. Do not claim work you cannot explain.
+
+Code: your own to licence as you choose.
