@@ -1,0 +1,22 @@
+customer_id,name,signup_date,age,plan,newsletter,last_login_days
+C001,Amara Osei,14/01/2026,34,monthly,yes,2
+C002,Ben Turner,02/01/2026,28,annual,no,14
+C003,Chloe Davies,20/12/2025,41,monthly,yes,5
+C004,Dev Patel,n/a,29,monthly,no,9
+C005,Elena Rossi,05/01/2026,twenty-six,annual,yes,1
+C005,Elena Rossi,05/01/2026,twenty-six,annual,yes,1
+C006,Finn Walsh,11/01/2026,52,annual,no,31
+C007,Grace Adeyemi,19/01/2026,23,monthly,yes,4
+C008,Hassan Ali,25/12/2025,38,monthly,no,180
+C009,Isla Murray,08/01/2026,45,annual,yes,7
+C010,Jack Byrne,30/01/2026,31,monthly,no,12
+C011,Kira Novak,17/01/2026,,annual,yes,3
+C012,Liam Costa,09/01/2026,27,monthly,no,22
+C013,Maya Lindqvist,22/01/2026,33,annual,yes,6
+C014,Noah Pereira,13/01/2026,29,monthly,no,11
+C015,Olivia Chen,27/01/2026,36,monthly,yes,8
+C016,Pavel Horak,04/01/2026,44,annual,no,15
+C017,Quinn Meyer,24/01/2026,26,monthly,yes,2
+C018,Rosa Diaz,07/01/2026,39,monthly,no,19
+C019,Sam Okafor,16/01/2026,30,annual,yes,5
+C020,Tara Schmidt,21/01/2026,35,monthly,no,10
