@@ -1,6 +1,6 @@
 # csv-quality-profiler
 
-Profile any CSV and get a data-quality report before the data breaks your analysis. One command, offline, no API keys.
+Profile a comma-delimited UTF-8 CSV and get a data-quality report before the data breaks your analysis. One command, offline, no API keys.
 
 The tool reads a CSV, infers what each column really holds (number, date, boolean, categorical or free text), and reports the problems that quietly ruin downstream work:
 
@@ -10,7 +10,7 @@ The tool reads a CSV, infers what each column really holds (number, date, boolea
 - constant columns that carry no information
 - high-cardinality, identifier-like text columns
 - numeric outliers beyond 1.5x the interquartile range
-- duplicate column names in the header that pandas silently renames
+- duplicate or blank header labels, with a unique label assigned to each column
 
 It writes a Markdown report and the raw profile as JSON, and `--fail-on-issues` makes it exit 1 when anything is found, so it can gate a data pipeline in CI.
 
@@ -36,8 +36,16 @@ Tests:
 
 ```bash
 pip install pytest
-python -m pytest tests/ -q     # 11 passed, offline, no data download needed
+python -m pytest tests/ -q     # offline, no data download needed
 ```
+
+## Input and output checks
+
+The CSV reader accepts quoted commas, quoted multiline fields and a UTF-8 byte-order mark. It trims header labels and assigns distinct names to duplicate or blank labels without replacing existing labels such as `id.1`. JSON preserves the resulting labels; Markdown flattens line breaks in labels for display. If a record has too many or too few fields, or has invalid CSV quoting, the command exits 2 with a line number before writing reports. Blank physical lines are skipped.
+
+Give the CSV, Markdown and JSON different paths. The command rejects identical paths, symlinks and hard links that would make it overwrite the input or one report with the other. Existing report files at separate paths can still be replaced.
+
+The assistant verified these checks and ran 21 offline tests on 17 December 2026 (Linux, Python 3.10.12, pandas 2.3.3). The Mac setup instructions were not tested on a Mac.
 
 ## Example output
 
@@ -70,7 +78,7 @@ Honest limits: genuinely ambiguous dates (`03/04/2026`) cannot be resolved from 
 | file | what it does |
 |---|---|
 | `profiler.py` | the whole tool: loader, type inference, profiler, Markdown/JSON renderers, CLI |
-| `tests/test_profiler.py` | 11 offline tests on small synthetic CSVs: missing tokens, duplicate headers, every column kind, row issues, report files, the `--fail-on-issues` exit code |
+| `tests/test_profiler.py` | 21 offline tests on small synthetic CSVs: missing tokens, duplicate headers, every column kind, row issues, report files, the `--fail-on-issues` exit code, malformed CSVs and output path checks |
 | `sample_data/customers.csv` | 21-row sample with deliberate issues for a first run |
 | `requirements.txt` | pandas only |
 
