@@ -110,3 +110,61 @@ def test_cli_end_to_end(tmp_path):
     assert r.returncode == 0
     assert "1 issue(s)" in r.stderr
     assert md.exists()
+
+
+def test_preserves_quoted_headers_and_assigns_unique_labels(tmp_path):
+    p = write(tmp_path, '\ufeff"region, name",id, id ,id.1,,"line\nbreak"\nNorth,a,b,c,d,e\n')
+    df, issues = pr.load_csv(p)
+    assert list(df.columns) == ["region, name", "id", "id.2", "id.1", "column_5", "line\nbreak"]
+    assert list(df.iloc[0]) == ["North", "a", "b", "c", "d", "e"]
+    assert len(issues) == 2
+    assert pr.profile(df, issues)["column_count"] == 6
+
+
+@pytest.mark.parametrize("bad", ["a,b\n1\n", "a,b\n1,2,3\n", 'a,b\n"unterminated\n'])
+def test_malformed_csv_fails_before_writing_reports(tmp_path, capsys, bad):
+    src = write(tmp_path, bad)
+    out = tmp_path / "report.md"
+    with pytest.raises(SystemExit) as exc:
+        pr.main([str(src), "--out", str(out)])
+    assert exc.value.code == 2
+    assert "line 2" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_header_only_reports_zero_data_rows(tmp_path):
+    df, issues = pr.load_csv(write(tmp_path, "a,b\n"))
+    result = pr.profile(df, issues)
+    assert result["rows"] == 0 and result["column_count"] == 2
+
+
+@pytest.mark.parametrize("alias_kind", ["same", "symlink", "hardlink"])
+def test_cannot_write_a_report_over_the_input(tmp_path, alias_kind):
+    src = write(tmp_path, "a\n1\n2\n")
+    alias = tmp_path / "alias.md"
+    if alias_kind == "same":
+        alias = src
+    elif alias_kind == "symlink":
+        alias.symlink_to(src)
+    else:
+        alias.hardlink_to(src)
+    with pytest.raises(SystemExit) as exc:
+        pr.main([str(src), "--out", str(alias)])
+    assert exc.value.code == 2
+    assert src.read_text() == "a\n1\n2\n"
+
+
+def test_report_paths_cannot_overwrite_each_other(tmp_path):
+    src = write(tmp_path, "a\n1\n2\n")
+    dest = write(tmp_path, "old report", "report.md")
+    with pytest.raises(SystemExit) as exc:
+        pr.main([str(src), "--out", str(dest), "--json", str(dest)])
+    assert exc.value.code == 2
+    assert dest.read_text() == "old report"
+
+
+def test_markdown_keeps_multiline_labels_and_markup_in_one_cell(tmp_path):
+    df, issues = pr.load_csv(write(tmp_path, '"line\nbreak | <tag>",b\n1,2\n'))
+    md = pr.render_markdown(pr.profile(df, issues), "data.csv")
+    assert any(line.startswith("| line break &#124; &#60;tag&#62; |")
+               for line in md.splitlines())
