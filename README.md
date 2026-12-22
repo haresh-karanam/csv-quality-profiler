@@ -71,6 +71,10 @@ plus an issue list: one fully duplicated row, the two identifier-like columns, t
 
 A column is classed by what at least 90% of its non-empty cells parse as; below that, a bare majority still wins over the other parser, so a mostly-numeric column with a few bad cells is reported as numeric with the bad cells counted, not silently reclassed. Date parsing tries day-first and month-first orders and keeps whichever parses more cells.
 
+For numeric columns, accepted forms include `-12.5`, `1,234.50` and `2e3`. Commas must group thousands, so `12,34` is not silently changed to `1234`. Infinities and values outside the finite floating-point range are not numeric readings. Unparseable cells in a numeric column are counted as mixed types and left out of its statistics. Use a decimal point, not a decimal comma.
+
+The assistant verified numeric parsing and strict JSON output on 22 December 2026 (Linux, Python 3.10.12, pandas 2.3.3).
+
 Honest limits: genuinely ambiguous dates (`03/04/2026`) cannot be resolved from the file alone. Duplicate detection is on whole rows after whitespace trimming, so the same customer twice with different casing is not caught. The outlier rule is a simple IQR screen, not a verdict that a value is wrong.
 
 ## Files
@@ -78,7 +82,7 @@ Honest limits: genuinely ambiguous dates (`03/04/2026`) cannot be resolved from 
 | file | what it does |
 |---|---|
 | `profiler.py` | the whole tool: loader, type inference, profiler, Markdown/JSON renderers, CLI |
-| `tests/test_profiler.py` | 21 offline tests on small synthetic CSVs: missing tokens, duplicate headers, every column kind, row issues, report files, the `--fail-on-issues` exit code, malformed CSVs and output path checks |
+| `tests/test_profiler.py` | Offline tests on small synthetic CSVs: missing tokens, duplicate headers, every column kind, row issues, report files, the `--fail-on-issues` exit code, malformed CSVs and output path checks |
 | `sample_data/customers.csv` | 21-row sample with deliberate issues for a first run |
 | `requirements.txt` | pandas only |
 
