@@ -168,3 +168,30 @@ def test_markdown_keeps_multiline_labels_and_markup_in_one_cell(tmp_path):
     md = pr.render_markdown(pr.profile(df, issues), "data.csv")
     assert any(line.startswith("| line break &#124; &#60;tag&#62; |")
                for line in md.splitlines())
+
+
+def test_number_parser_checks_thousands_and_finiteness():
+    values = pd.Series(["-1,234.50", "+2e3", ".5", "12,34", "1,,000", "inf", "-Infinity", "1e500"])
+    parsed = pr._to_number(values)
+    assert parsed.iloc[:3].tolist() == [-1234.5, 2000.0, 0.5]
+    assert parsed.iloc[3:].isna().all()
+
+
+def test_numeric_profile_does_not_silently_count_bad_grouping():
+    result = pr.classify_column(pd.Series(["10", "20", "30", "12,34", "-inf"]))
+    assert result["kind"] == "number"
+    assert result["stats"]["mean"] == 20.0
+    assert any("2 non-numeric" in issue for issue in result["issues"])
+
+
+def test_json_keeps_large_finite_aggregates(tmp_path):
+    source = write(tmp_path, 'amount\n1.6e308\n1.5e308\n1.7e308\ninf\n')
+    target = tmp_path / "report.json"
+    assert pr.main([str(source), "--json", str(target)]) == 0
+
+    def reject_constant(token):
+        pytest.fail(f"non-standard JSON token: {token}")
+
+    result = json.loads(target.read_text(), parse_constant=reject_constant)
+    assert result["columns"]["amount"]["stats"]["mean"] == pytest.approx(1.6e308)
+    assert result["columns"]["amount"]["stats"]["median"] == pytest.approx(1.6e308)
