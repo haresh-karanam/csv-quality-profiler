@@ -22,6 +22,8 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
+import re
 import sys
 from itertools import count
 from pathlib import Path
@@ -37,6 +39,7 @@ HIGH_CARDINALITY_RATIO = 0.5
 CATEGORY_MAX_UNIQUE = 10
 CATEGORY_MAX_RATIO = 0.05
 OUTLIER_IQR_FACTOR = 1.5
+NUMBER = re.compile(r"[+-]?(?:(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 
 
 def load_csv(path: Path) -> tuple[pd.DataFrame, list[str]]:
@@ -90,7 +93,14 @@ def _parse_share(s: pd.Series, parser) -> tuple[pd.Series, float]:
 
 
 def _to_number(s: pd.Series) -> pd.Series:
-    return pd.to_numeric(s.str.replace(",", "", regex=False), errors="coerce")
+    def parse(text: str) -> float:
+        if NUMBER.fullmatch(text):
+            value = float(text.replace(",", ""))
+            if math.isfinite(value):
+                return value
+        return math.nan
+
+    return s.map(parse).astype(float)
 
 
 def _to_date(s: pd.Series) -> pd.Series:
@@ -139,12 +149,21 @@ def classify_column(s: pd.Series) -> dict:
         if bad:
             col["issues"].append(f"mixed types: {bad} non-numeric value(s) in a numeric column")
         v = nums.dropna()
-        col["stats"] = {"min": float(v.min()), "mean": round(float(v.mean()), 3),
-                        "median": float(v.median()), "max": float(v.max())}
-        q1, q3 = v.quantile(0.25), v.quantile(0.75)
+        # Scaling unusually large magnitudes before interpolation keeps
+        # differences and IQR limits finite. Mean uses a scaled sum.
+        magnitude = float(v.abs().max())
+        scaled = v / magnitude if magnitude else v
+        mean = math.fsum(scaled) / len(scaled) * magnitude if magnitude else 0.0
+        # Use ordinary values when possible to keep the original IQR precision.
+        spread_scale = magnitude if magnitude > 1e300 else 1.0
+        spread = v / spread_scale
+        col["stats"] = {"min": float(v.min()), "mean": round(mean, 3),
+                        "median": float(spread.median()) * spread_scale, "max": float(v.max())}
+        q1, q3 = spread.quantile(0.25), spread.quantile(0.75)
         iqr = q3 - q1
         if iqr > 0:
-            out = int(((v < q1 - OUTLIER_IQR_FACTOR * iqr) | (v > q3 + OUTLIER_IQR_FACTOR * iqr)).sum())
+            out = int(((spread < q1 - OUTLIER_IQR_FACTOR * iqr) |
+                       (spread > q3 + OUTLIER_IQR_FACTOR * iqr)).sum())
             if out:
                 col["issues"].append(f"{out} outlier(s) beyond {OUTLIER_IQR_FACTOR}x the interquartile range")
     elif date_share >= TYPE_THRESHOLD or (date_share >= MAJORITY_THRESHOLD and date_share > num_share):
@@ -238,7 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(md)
         if args.json:
-            args.json.write_text(json.dumps(p, indent=2) + "\n", encoding="utf-8")
+            args.json.write_text(json.dumps(p, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     except OSError as exc:
         ap.error(str(exc))
     print(f"{len(p['issues'])} issue(s) in {args.csv.name}", file=sys.stderr)
