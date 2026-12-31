@@ -36,8 +36,40 @@ Tests:
 
 ```bash
 pip install pytest
-python -m pytest tests/ -q     # offline, no data download needed
+python -m pytest tests/ -q     # 35 offline tests, no data download needed
 ```
+
+## Compare two extracts
+
+A profile says how clean one file is. The question a pipeline asks every day is what changed since the last one. `drift.py` compares two profiles written by `--json` and reports only the differences that matter:
+
+```bash
+python profiler.py data/yesterday.csv --json yesterday.json
+python profiler.py data/today.csv --json today.json
+python drift.py yesterday.json today.json                 # print the report
+python drift.py yesterday.json today.json --out drift.md --fail-on-drift
+```
+
+It reports columns added and removed, inferred type changes, missing shares that moved by at least `--missing-threshold` percentage points (default 5), and distinct-value counts that moved by at least `--cardinality-threshold` percent (default 20). Row counts are printed as a percentage change but do not count as drift on their own: an extract that simply grew is not a problem. `--fail-on-drift` exits 1 when anything is found, so a scheduled job can stop a load before bad data reaches a table; a malformed or non-profile JSON exits 2 with the reason.
+
+Real run: the sample `customers.csv` profiled twice, the second time with the `newsletter` column dropped, a new row added and the `plan` column blanked on the first eight rows.
+
+```
+Rows: 21 -> 22 (+4.8%)
+Columns: 7 -> 6
+Removed columns: newsletter
+
+Missing share moved
+| Column | Before | After | Change |
+| plan   | 0.0%   | 36.4% | +36.4 pp |
+
+Distinct values moved
+| Column | Before | After | Change |
+| plan   | 2      | 3     | +50.0% |
+| age    | 18     | 13    | -27.8% |
+```
+
+A change is a question to ask about the extract, not proof that the upstream system broke. The tests cover identical profiles, added and removed columns, type changes, both thresholds at their boundaries, a zero baseline for cardinality, and two profiles built from the real sample file.
 
 ## Input and output checks
 
